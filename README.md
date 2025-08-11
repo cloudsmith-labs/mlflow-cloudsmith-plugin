@@ -65,6 +65,39 @@ Examples:
 - The plugin builds an in-memory tree of artifact paths and returns only immediate children for any requested subpath, matching MLflow UI browsing behavior.
 - Packages are tagged for simple filtering (mlflow, experiment-*, run-*, path-* with slashes mapped to dashes).
 
+## Artifact representation and tagging (example)
+
+When you log artifacts during a run, each file becomes a Cloudsmith RAW package.
+
+Example run context
+- experiment_id: 123
+- run_id: 0123456789abcdef0123456789abcdef
+- files logged:
+   - models/model.pkl
+   - conda.yaml
+
+For each file, the package will have:
+- name: mlflow-<base-filename>-<run_id_first8>-<timestamp>
+   - e.g., mlflow-model-01234567-1754914964
+- version: "<experiment_id>+<run_id>"
+   - e.g., "123+0123456789abcdef0123456789abcdef"
+- filename: the original filename (e.g., model.pkl)
+- description: 
+   - MLflow artifact: <artifact_path> (experiment: <experiment_id>, run: <run_id>)
+   - e.g., "MLflow artifact: models/model.pkl (experiment: 123, run: 0123456789abcdef0123456789abcdef)"
+- tags (info):
+   - mlflow
+   - experiment-123
+   - run-0123456789abcdef0123456789abcdef
+   - path-models-model.pkl
+
+Notes
+- The description contains the authoritative artifact path used by listing and downloads.
+- The path-* tag replaces slashes with dashes and is a fallback for path reconstruction.
+- Listing in MLflow UI uses immediate-children semantics, so for the example above:
+   - list_artifacts("") returns [models/ (dir), conda.yaml]
+   - list_artifacts("models") returns [models/model.pkl]
+
 ## Testing
 
 ```bash
@@ -108,6 +141,31 @@ CLOUDSMITH_API_KEY=... CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
 # Combine experiment-id + run-id for precise matching
 CLOUDSMITH_API_KEY=... CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
    scripts/cleanup_orphans.sh --experiment-id 123 --run-id 0123456789abcdef0123456789abcdef --confirm
+```
+
+## Contributing
+
+We welcome contributions.
+
+Set up
+- Create and activate a Python environment.
+- Install dev dependencies and the package in editable mode.
+
+Run checks
+- Lint/format: flake8, black --check
+- Tests: pytest
+
+Example
+```bash
+pip install -e .
+pip install -r requirements.txt
+
+# Lint
+flake8 plugin
+black --check plugin tests
+
+# Tests
+pytest -q
 ```
 
 ## Continuous Integration
