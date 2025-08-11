@@ -3,7 +3,7 @@
 [![CI](https://github.com/bblizniak/mlflow-cloudsmith-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/bblizniak/mlflow-cloudsmith-plugin/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.8–3.12](https://img.shields.io/badge/python-3.8%E2%80%933.12-blue.svg)](https://www.python.org/downloads/)
-[![MLflow 3.x](https://img.shields.io/badge/MLflow-3.x-orange.svg)](https://mlflow.org/)
+[![MLflow 2.x](https://img.shields.io/badge/MLflow-2.x-orange.svg)](https://mlflow.org/)
 
 A minimal MLflow Artifact Repository plugin that stores artifacts as Cloudsmith RAW packages.
 
