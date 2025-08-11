@@ -1,0 +1,10 @@
+include README.md
+include LICENSE
+include MANIFEST.in
+include requirements.txt
+recursive-include plugin *.py
+recursive-include tests *.py
+recursive-include scripts *.sh
+exclude .venv
+global-exclude *.pyc
+global-exclude __pycache__
