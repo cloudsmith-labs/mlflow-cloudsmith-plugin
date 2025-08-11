@@ -51,13 +51,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         """
         super(CloudsmithArtifactRepository, self).__init__(artifact_uri)
 
-        self.debug_mode = (
-            os.getenv("CLOUDSMITH_DEBUG", "false").lower() == "true"
-        )
+        self.debug_mode = os.getenv("CLOUDSMITH_DEBUG", "false").lower() == "true"
         # Allow disabling pagination for troubleshooting via env var
         self.disable_pagination = (
-            os.getenv("CLOUDSMITH_DISABLE_PAGINATION", "true").lower()
-            == "true"
+            os.getenv("CLOUDSMITH_DISABLE_PAGINATION", "true").lower() == "true"
         )
         self.api_key = os.getenv("CLOUDSMITH_API_KEY")
 
@@ -76,14 +73,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             _logger.info("Cloudsmith: Initializing with URI: %s", artifact_uri)
 
         if not self.api_key:
-            raise ValueError(
-                "CLOUDSMITH_API_KEY environment variable must be set"
-            )
+            raise ValueError("CLOUDSMITH_API_KEY environment variable must be set")
 
         # Parse the URI
-        self.owner, self.repository, self.base_path = self._parse_uri(
-            artifact_uri
-        )
+        self.owner, self.repository, self.base_path = self._parse_uri(artifact_uri)
 
         if self.debug_mode:
             _logger.info(
@@ -182,10 +175,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         Single-page fetch (pagination disabled by default) to simplify
         and avoid Cloudsmith search quirks observed in practice.
         """
-        url = (
-            f"{CLOUDSMITH_API_BASE}/packages/{self.owner}/"
-            f"{self.repository}/"
-        )
+        url = f"{CLOUDSMITH_API_BASE}/packages/{self.owner}/" f"{self.repository}/"
         # Build a sequence of query attempts: initial -> format-only ->
         # no query
         attempts: List[Optional[str]] = [query]
@@ -239,13 +229,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             except Exception as e:
                 last_error = str(e)
                 if self.debug_mode:
-                    _logger.exception(
-                        "Cloudsmith: list error for query=%r", attempt
-                    )
+                    _logger.exception("Cloudsmith: list error for query=%r", attempt)
 
         raise RuntimeError(
-            "Failed to list packages. Last error: %s"
-            % (last_error or "unknown error")
+            "Failed to list packages. Last error: %s" % (last_error or "unknown error")
         )
 
     def _get_package_tags(self, package: dict) -> List[str]:
@@ -270,9 +257,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         tags = self._get_package_tags(package)
         return all(t in tags for t in required_tags)
 
-    def _generate_package_metadata(
-        self, artifact_path: str, local_file: str
-    ) -> dict:
+    def _generate_package_metadata(self, artifact_path: str, local_file: str) -> dict:
         """
         Generate metadata for the RAW package based on MLflow context.
 
@@ -290,9 +275,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         # If env not set, infer from artifact_path/base_path
         if not experiment_id or not run_id:
             # artifact_path we pass in already includes base_path
-            inferred_exp, inferred_run = self._infer_mlflow_context(
-                artifact_path
-            )
+            inferred_exp, inferred_run = self._infer_mlflow_context(artifact_path)
             if inferred_exp and not experiment_id:
                 experiment_id = inferred_exp
             if inferred_run and not run_id:
@@ -333,9 +316,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             "name": package_name,
             # Prefer version as experiment_id+run_id when both are available
             "version": (
-                f"{experiment_id}+{run_id}"
-                if experiment_id and run_id
-                else "1.0.0"
+                f"{experiment_id}+{run_id}" if experiment_id and run_id else "1.0.0"
             ),
             "description": description,
             "tags": ",".join(tags),
@@ -375,9 +356,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             bool: True if package is synchronized, False if timeout
         """
         if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: Waiting for package sync: {package_identifier}"
-            )
+            _logger.info(f"Cloudsmith: Waiting for package sync: {package_identifier}")
 
         start_time = time.time()
         while time.time() - start_time < max_wait_time:
@@ -387,9 +366,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                     f"{self.owner}/{self.repository}/"
                     f"{package_identifier}/status/"
                 )
-                response = requests.get(
-                    status_url, headers=self._get_headers()
-                )
+                response = requests.get(status_url, headers=self._get_headers())
 
                 if response.status_code == 200:
                     status_data = response.json()
@@ -410,14 +387,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                 time.sleep(2)  # Wait 2 seconds before next check
 
             except Exception as e:
-                _logger.warning(
-                    "Cloudsmith: Error checking sync status: %s", e
-                )
+                _logger.warning("Cloudsmith: Error checking sync status: %s", e)
                 time.sleep(2)
 
-        _logger.warning(
-            f"Cloudsmith: Package sync timeout: " f"{package_identifier}"
-        )
+        _logger.warning(f"Cloudsmith: Package sync timeout: " f"{package_identifier}")
         return False
 
     def _upload_file_to_cloudsmith(
@@ -434,9 +407,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             str: Package identifier
         """
         if self.debug_mode:
-            _logger.info(
-                "Cloudsmith: Uploading %s as %s", local_file, artifact_path
-            )
+            _logger.info("Cloudsmith: Uploading %s as %s", local_file, artifact_path)
 
         filename = os.path.basename(local_file)
         md5_hash, sha256_hash = self._calculate_checksums(local_file)
@@ -448,17 +419,13 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             "sha256_checksum": sha256_hash,
         }
 
-        files_url = (
-            f"{CLOUDSMITH_API_BASE}/files/{self.owner}/{self.repository}/"
-        )
+        files_url = f"{CLOUDSMITH_API_BASE}/files/{self.owner}/{self.repository}/"
         response = requests.post(
             files_url, headers=self._get_headers(), json=upload_request
         )
 
         if response.status_code != 202:
-            raise RuntimeError(
-                f"Failed to request upload URL: {response.text}"
-            )
+            raise RuntimeError(f"Failed to request upload URL: {response.text}")
 
         upload_data = response.json()
         upload_url = upload_data["upload_url"]
@@ -474,19 +441,13 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         # Step 2: Upload file to S3
         with open(local_file, "rb") as f:
             files = {"file": (filename, f, "application/octet-stream")}
-            upload_response = requests.post(
-                upload_url, data=upload_fields, files=files
-            )
+            upload_response = requests.post(upload_url, data=upload_fields, files=files)
 
         if upload_response.status_code not in [200, 201, 204]:
-            raise RuntimeError(
-                f"Failed to upload file: {upload_response.text}"
-            )
+            raise RuntimeError(f"Failed to upload file: {upload_response.text}")
 
         # Step 3: Create RAW package
-        package_metadata = self._generate_package_metadata(
-            artifact_path, local_file
-        )
+        package_metadata = self._generate_package_metadata(artifact_path, local_file)
         package_data = {
             "package_file": file_identifier,
             **package_metadata,
@@ -501,9 +462,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         )
 
         if package_response.status_code != 201:
-            raise RuntimeError(
-                f"Failed to create RAW package: {package_response.text}"
-            )
+            raise RuntimeError(f"Failed to create RAW package: {package_response.text}")
 
         package_info = package_response.json()
         package_identifier = package_info["identifier_perm"]
@@ -519,9 +478,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
 
         return package_identifier
 
-    def log_artifact(
-        self, local_file: str, artifact_path: Optional[str] = None
-    ):
+    def log_artifact(self, local_file: str, artifact_path: Optional[str] = None):
         """
         Log a single artifact to Cloudsmith.
 
@@ -530,28 +487,22 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             artifact_path: Optional path within the artifact store
         """
         if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: log_artifact({local_file}, {artifact_path})"
-            )
+            _logger.info(f"Cloudsmith: log_artifact({local_file}, {artifact_path})")
 
         verify_artifact_path(artifact_path)
 
-    # Construct the full artifact path (include base_path so list filters
-    # work)
+        # Construct the full artifact path (include base_path so list filters
+        # work)
         if artifact_path:
             full_path = posixpath.join(
                 self.base_path, artifact_path, os.path.basename(local_file)
             )
         else:
-            full_path = posixpath.join(
-                self.base_path, os.path.basename(local_file)
-            )
+            full_path = posixpath.join(self.base_path, os.path.basename(local_file))
 
         self._upload_file_to_cloudsmith(local_file, full_path)
 
-    def log_artifacts(
-        self, local_dir: str, artifact_path: Optional[str] = None
-    ):
+    def log_artifacts(self, local_dir: str, artifact_path: Optional[str] = None):
         """
         Log multiple artifacts from a directory to Cloudsmith.
 
@@ -560,9 +511,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             artifact_path: Optional path within the artifact store
         """
         if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: log_artifacts({local_dir}, {artifact_path})"
-            )
+            _logger.info(f"Cloudsmith: log_artifacts({local_dir}, {artifact_path})")
 
         verify_artifact_path(artifact_path)
         local_dir = os.path.abspath(local_dir)
@@ -582,20 +531,16 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                         self.base_path, artifact_path, rel_path
                     )
                 else:
-                    full_artifact_path = posixpath.join(
-                        self.base_path, rel_path
-                    )
+                    full_artifact_path = posixpath.join(self.base_path, rel_path)
 
-                self._upload_file_to_cloudsmith(
-                    local_file_path, full_artifact_path
-                )
+                self._upload_file_to_cloudsmith(local_file_path, full_artifact_path)
 
     def list_artifacts(self, path: Optional[str] = None) -> List[FileInfo]:
         """
-    List artifacts stored in Cloudsmith.
-    Returns only the immediate children (dirs and files) at the
-    requested path, building results from a full preloaded tree of all
-    artifacts for the run.
+        List artifacts stored in Cloudsmith.
+        Returns only the immediate children (dirs and files) at the
+        requested path, building results from a full preloaded tree of all
+        artifacts for the run.
         """
         if self.debug_mode:
             _logger.info(f"Cloudsmith: list_artifacts({path})")
@@ -605,9 +550,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         requested_path = (path or "").strip("/")
 
         # Infer experiment/run for strong filtering
-        exp_guess, run_guess = self._infer_mlflow_context(
-            base_prefix or self.base_path
-        )
+        exp_guess, run_guess = self._infer_mlflow_context(base_prefix or self.base_path)
 
         def _is_valid_experiment_id(x: Optional[str]) -> bool:
             return bool(x and re.fullmatch(r"\d+", x))
@@ -625,7 +568,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         if exp_id and run_id:
             q_parts.insert(
                 1,
-                f'VERSION:"{exp_id}+{run_id}"'.replace('VERSION', 'version'),
+                f'VERSION:"{exp_id}+{run_id}"'.replace("VERSION", "version"),
             )
             q_parts.append(f"tag:experiment-{exp_id}")
         query = " and ".join(q_parts)
@@ -672,18 +615,16 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             if not p:
                 return ""
             # Prefer exact base prefix stripping
-            if base_prefix and (
-                p == base_prefix or p.startswith(base_prefix + "/")
-            ):
-                rel = p[len(base_prefix):].lstrip("/")
+            if base_prefix and (p == base_prefix or p.startswith(base_prefix + "/")):
+                rel = p[len(base_prefix) :].lstrip("/")
                 return rel
             # Common MLflow layout: <run_id>/artifacts/<...>
             if run_id and p.startswith(f"{run_id}/artifacts/"):
                 prefix = f"{run_id}/artifacts/"
-                return p[len(prefix):]
+                return p[len(prefix) :]
             # If path starts with 'artifacts/' also strip it
             if p.startswith("artifacts/"):
-                return p[len("artifacts/"):]
+                return p[len("artifacts/") :]
             # Otherwise, treat as already relative to root
             return p
 
@@ -761,9 +702,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             )
         return results
 
-    def _extract_artifact_path_from_package(
-        self, package: dict
-    ) -> Optional[str]:
+    def _extract_artifact_path_from_package(self, package: dict) -> Optional[str]:
         """Extract the original artifact path from package metadata.
         Prefers description (exact path), falls back to 'path-' tags,
         then filename.
@@ -852,9 +791,8 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         for package in packages:
             description = package.get("description", "") or ""
             name = package.get("name", "") or ""
-            is_mlflow = (
-                description.startswith("MLflow artifact:")
-                or name.startswith("mlflow-")
+            is_mlflow = description.startswith("MLflow artifact:") or name.startswith(
+                "mlflow-"
             )
             if not is_mlflow:
                 continue
@@ -897,10 +835,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                         target_package = package
                         if self.debug_mode:
                             _logger.info(
-                                (
-                                    "Cloudsmith: Found match via description "
-                                    "path: %s"
-                                ),
+                                ("Cloudsmith: Found match via description " "path: %s"),
                                 desc_path_clean,
                             )
                         break
@@ -916,10 +851,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                             target_package = package
                             if self.debug_mode:
                                 _logger.info(
-                                    (
-                                        "Cloudsmith: Found match via tag "
-                                        "path: %s"
-                                    ),
+                                    ("Cloudsmith: Found match via tag " "path: %s"),
                                     tag_path,
                                 )
                             break
@@ -965,13 +897,9 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                     )
             raise FileNotFoundError(f"Artifact not found: {remote_file_path}")
 
-        cdn_url = (
-            target_package.get("cdn_url") or target_package.get("download_url")
-        )
+        cdn_url = target_package.get("cdn_url") or target_package.get("download_url")
         if not cdn_url:
-            raise RuntimeError(
-                f"No download URL available for {remote_file_path}"
-            )
+            raise RuntimeError(f"No download URL available for {remote_file_path}")
 
         if self.debug_mode:
             _logger.info(f"Cloudsmith: Downloading from {cdn_url}")
@@ -980,13 +908,9 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         headers = {"Authorization": f"Bearer {self.api_key}"}
         response = requests.get(cdn_url, stream=True, headers=headers)
         if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: Response status: {response.status_code}"
-            )
+            _logger.info(f"Cloudsmith: Response status: {response.status_code}")
             if response.status_code != 200:
-                _logger.info(
-                    f"Cloudsmith: Response headers: {dict(response.headers)}"
-                )
+                _logger.info(f"Cloudsmith: Response headers: {dict(response.headers)}")
 
         if response.status_code != 200:
             error_msg = (
@@ -1026,7 +950,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         if p == pr:
             return ""
         if p.startswith(pr + "/"):
-            return p[len(pr) + 1:]
+            return p[len(pr) + 1 :]
         return path
 
     def download_artifacts(
@@ -1049,9 +973,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             For directories, returns the directory path.
         """
         if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: download_artifacts({artifact_path}, {dst_path})"
-            )
+            _logger.info(f"Cloudsmith: download_artifacts({artifact_path}, {dst_path})")
 
         # Use artifact_path or default to empty string (root)
         artifact_path = artifact_path or ""
@@ -1074,9 +996,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                 # Create the destination path preserving the artifact structure
                 if artifact_path:
                     local_dest_path = os.path.join(dst_path, artifact_path)
-                    os.makedirs(
-                        os.path.dirname(local_dest_path), exist_ok=True
-                    )
+                    os.makedirs(os.path.dirname(local_dest_path), exist_ok=True)
                     self._download_file(artifact_path, local_dest_path)
                     return local_dest_path
                 else:
@@ -1085,9 +1005,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             except FileNotFoundError:
                 # Not a file either, return empty directory
                 return (
-                    os.path.join(dst_path, artifact_path)
-                    if artifact_path
-                    else dst_path
+                    os.path.join(dst_path, artifact_path) if artifact_path else dst_path
                 )
 
         # Download each artifact
@@ -1115,9 +1033,4 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         # Follow MLflow's pattern: return dst_path/artifact_path
         # This ensures the returned path points to where the artifact content
         # is located
-        return (
-            os.path.join(dst_path, artifact_path)
-            if artifact_path
-            else dst_path
-        )
-
+        return os.path.join(dst_path, artifact_path) if artifact_path else dst_path
