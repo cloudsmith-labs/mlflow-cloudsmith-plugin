@@ -320,13 +320,14 @@ class TestCloudsmithIntegration(unittest.TestCase):
         self.api_key = os.getenv("CLOUDSMITH_API_KEY")
         self.owner = os.getenv("CLOUDSMITH_TEST_OWNER")
         self.repo_name = os.getenv("CLOUDSMITH_TEST_REPO")
-        run_integration = os.getenv(
-            "CLOUDSMITH_RUN_INTEGRATION", ""
-        ).lower() in ("1", "true", "yes", "on")
+        run_integration = os.getenv("CLOUDSMITH_RUN_INTEGRATION", "").lower() in (
+            "1",
+            "true",
+            "yes",
+            "on",
+        )
 
-        if not (
-            run_integration and self.api_key and self.owner and self.repo_name
-        ):
+        if not (run_integration and self.api_key and self.owner and self.repo_name):
             self.skipTest(
                 "Integration tests skipped."
                 " Set CLOUDSMITH_RUN_INTEGRATION=1 and set"
@@ -345,9 +346,7 @@ class TestCloudsmithIntegration(unittest.TestCase):
     def test_integration_upload_and_list(self):
         """Test real upload and listing with Cloudsmith API."""
         # Create a test file
-        with tempfile.NamedTemporaryFile(
-            mode="w", suffix=".txt", delete=False
-        ) as f:
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
             test_content = f"Integration test file created at {time.time()}"
             f.write(test_content)
             temp_path = f.name
@@ -363,9 +362,7 @@ class TestCloudsmithIntegration(unittest.TestCase):
             self.assertGreater(len(artifacts), 0)
 
             # Check for our specific file
-            integration_artifacts = [
-                a for a in artifacts if "integration" in a.path
-            ]
+            integration_artifacts = [a for a in artifacts if "integration" in a.path]
             self.assertGreater(len(integration_artifacts), 0)
 
         finally:
