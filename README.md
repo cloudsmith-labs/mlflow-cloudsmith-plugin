@@ -5,14 +5,14 @@
 [![Python 3.8–3.12](https://img.shields.io/badge/python-3.8%E2%80%933.12-blue.svg)](https://www.python.org/downloads/)
 [![MLflow 2.x](https://img.shields.io/badge/MLflow-2.x-orange.svg)](https://mlflow.org/)
 
-A minimal **MLflow Artifact Repository plugin** that stores artifacts as **Cloudsmith RAW packages**.
+**MLflow Artifact Repository plugin** that stores artifacts as **Cloudsmith RAW packages**.
 
 ---
 
-## Highlights
+## Key Features
 
 * Seamless MLflow integration (`cloudsmith://owner/repo`)
-* Preloads and lists artifacts with correct immediate-children semantics for the MLflow UI
+* List/Download artifacts within the MLflow UI
 * Organized via tags (`mlflow`, `experiment-<id>`, `run-<id>`, `path-<artifact_path>`)
 
 ---
@@ -140,9 +140,9 @@ pytest -q
 
 ```bash
 export CLOUDSMITH_RUN_INTEGRATION=1
-export CLOUDSMITH_API_KEY=...      # required
-export CLOUDSMITH_TEST_OWNER=...   # required
-export CLOUDSMITH_TEST_REPO=...    # required
+export CLOUDSMITH_API_KEY=""      # required
+export CLOUDSMITH_TEST_OWNER=""   # required
+export CLOUDSMITH_TEST_REPO=""    # required
 
 pytest -q
 ```
@@ -169,15 +169,15 @@ pytest -q
 
 ```bash
 # Dry-run: show packages for a run-id
-CLOUDSMITH_API_KEY=... CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
+CLOUDSMITH_API_KEY="" CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
     scripts/cleanup_orphans.sh --run-id 0123456789abcdef0123456789abcdef
 
 # Delete for a run-id (confirmation required)
-CLOUDSMITH_API_KEY=... CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
+CLOUDSMITH_API_KEY="" CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
     scripts/cleanup_orphans.sh --run-id 0123456789abcdef0123456789abcdef --confirm
 
 # Combine experiment-id + run-id
-CLOUDSMITH_API_KEY=... CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
+CLOUDSMITH_API_KEY="" CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
     scripts/cleanup_orphans.sh --experiment-id 123 --run-id 0123456789abcdef0123456789abcdef --confirm
 ```
 
