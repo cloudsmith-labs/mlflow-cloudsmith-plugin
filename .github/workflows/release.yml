@@ -34,7 +34,10 @@ jobs:
           if git merge-base --is-ancestor "${GITHUB_SHA}" origin/master; then
             echo "Tag commit is an ancestor of origin/master. Proceeding."
           else
-            echo "Error: The tag ${GITHUB_REF_NAME} does not point to a commit on master."
+          if git merge-base --is-ancestor origin/master "${GITHUB_SHA}"; then
+            echo "origin/master is an ancestor of tag commit. Proceeding."
+          else
+            echo "Error: The tag ${GITHUB_REF_NAME} does not point to a commit based on the latest master."
             exit 1
           fi
 
