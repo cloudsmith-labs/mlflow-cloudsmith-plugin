@@ -11,8 +11,8 @@ with open("requirements.txt", "r", encoding="utf-8") as fh:
 setup(
     name="mlflow-cloudsmith-plugin",
     version="0.1.0",
-    author="Bart Blizniak",
-    author_email="bart@example.com",
+    author="Cloudsmith CEng",
+    author_email="support@cloudsmith.com",
     description="MLflow plugin for storing artifacts in Cloudsmith repositories",
     long_description=long_description,
     long_description_content_type="text/markdown",
