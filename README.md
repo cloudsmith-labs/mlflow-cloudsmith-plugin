@@ -20,7 +20,9 @@
 ## Installation
 
 ```bash
-pip install -e .
+pip install \
+  --index-url=https://dl.cloudsmith.io/public/cloudsmith/cloudsmith-mlflow-plugin/python/simple/ \
+  mlflow-cloudsmith-plugin
 ```
 
 ---
@@ -51,6 +53,15 @@ repo.log_artifact("model.pkl", "models/production")
 for info in repo.list_artifacts("models"):
     print(info.path, info.file_size, info.is_dir)
 ```
+### Example startup:
+
+```bash
+mlflow server \
+  --host 127.0.0.1 \
+  --port 5000 \
+  --artifacts-destination cloudsmith://<CLOUDSMITH_NAMESPACE>/<CLOUDSMITH_REPO>
+```
+
 
 ---
 
@@ -190,9 +201,9 @@ We welcome contributions!
 **Setup**
 
 ```bash
-# Create & activate virtual environment
-pip install -e .
-pip install -r requirements.txt
+python -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev]'
 ```
 
 **Run Checks**
