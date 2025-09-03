@@ -59,18 +59,16 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         self.api_key = os.getenv("CLOUDSMITH_API_KEY")
 
         # Ensure logger outputs when debug is enabled
-        if self.debug_mode:
-            if not _logger.handlers:
-                handler = logging.StreamHandler()
-                handler.setFormatter(
-                    logging.Formatter(
-                        "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
-                    )
+        if not _logger.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(
+                logging.Formatter(
+                    "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
                 )
-                _logger.addHandler(handler)
-            _logger.setLevel(logging.INFO)
-            _logger.propagate = True
-            _logger.info("Cloudsmith: Initializing with URI: %s", artifact_uri)
+            )
+            _logger.addHandler(handler)
+        _logger.setLevel(logging.DEBUG if self.debug_mode else logging.INFO)
+        _logger.info("Cloudsmith: Initializing with URI: %s", artifact_uri)
 
         if not self.api_key:
             raise ValueError("CLOUDSMITH_API_KEY environment variable must be set")
@@ -78,13 +76,12 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         # Parse the URI
         self.owner, self.repository, self.base_path = self._parse_uri(artifact_uri)
 
-        if self.debug_mode:
-            _logger.info(
-                "Cloudsmith: owner=%s, repository=%s, base_path=%s",
-                self.owner,
-                self.repository,
-                self.base_path,
-            )
+        _logger.debug(
+            "Cloudsmith: owner=%s, repository=%s, base_path=%s",
+            self.owner,
+            self.repository,
+            self.base_path,
+        )
 
     @staticmethod
     def _parse_uri(uri: str) -> tuple:
@@ -191,11 +188,9 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             if attempt:
                 params["query"] = attempt
             try:
-                if self.debug_mode:
-                    _logger.info(
-                        "Cloudsmith: list packages (single page), query=%r",
-                        attempt,
-                    )
+                _logger.debug(
+                    "Cloudsmith: list packages (single page), query=%r", attempt
+                )
                 response = requests.get(
                     url,
                     headers=self._get_headers(),
@@ -203,33 +198,31 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                 )
                 if response.status_code != 200:
                     last_error = response.text
-                    if self.debug_mode:
-                        _logger.warning(
-                            "Cloudsmith: list failed for query=%r: %s",
-                            attempt,
-                            last_error,
-                        )
+                    _logger.debug(
+                        "Cloudsmith: list failed for query=%r: %s",
+                        attempt,
+                        last_error,
+                    )
                     continue
                 packages = response.json()
                 if not isinstance(packages, list):
-                    if self.debug_mode:
-                        _logger.warning(
-                            "Cloudsmith: unexpected payload for query=%r: %s",
-                            attempt,
-                            str(packages)[:200],
-                        )
-                    continue
-                if self.debug_mode:
-                    _logger.info(
-                        "Cloudsmith: fetched %d packages for query=%r",
-                        len(packages),
+                    _logger.debug(
+                        "Cloudsmith: unexpected payload for query=%r: %s",
                         attempt,
+                        str(packages)[:200],
                     )
+                    continue
+                _logger.debug(
+                    "Cloudsmith: fetched %d packages for query=%r",
+                    len(packages),
+                    attempt,
+                )
                 return packages
-            except Exception as e:
+            except (requests.RequestException, ValueError) as e:
                 last_error = str(e)
-                if self.debug_mode:
-                    _logger.exception("Cloudsmith: list error for query=%r", attempt)
+                _logger.debug(
+                    "Cloudsmith: list error for query=%r", attempt, exc_info=True
+                )
 
         raise RuntimeError(
             "Failed to list packages. Last error: %s" % (last_error or "unknown error")
@@ -355,8 +348,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         Returns:
             bool: True if package is synchronized, False if timeout
         """
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: Waiting for package sync: {package_identifier}")
+        _logger.info(f"Cloudsmith: Waiting for package sync: {package_identifier}")
 
         start_time = time.time()
         while time.time() - start_time < max_wait_time:
@@ -378,7 +370,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                             )
                         return True
                     elif status_data.get("is_sync_failed", False):
-                        _logger.warning(
+                        _logger.debug(
                             "Cloudsmith: Package sync failed: %s",
                             package_identifier,
                         )
@@ -387,10 +379,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                 time.sleep(2)  # Wait 2 seconds before next check
 
             except Exception as e:
-                _logger.warning("Cloudsmith: Error checking sync status: %s", e)
+                _logger.debug("Cloudsmith: Error checking sync status: %s", e)
                 time.sleep(2)
 
-        _logger.warning(f"Cloudsmith: Package sync timeout: " f"{package_identifier}")
+        _logger.debug(f"Cloudsmith: Package sync timeout: " f"{package_identifier}")
         return False
 
     def _upload_file_to_cloudsmith(
@@ -486,8 +478,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             local_file: Path to the local file to upload
             artifact_path: Optional path within the artifact store
         """
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: log_artifact({local_file}, {artifact_path})")
+        _logger.debug("Cloudsmith: log_artifact(%s, %s)", local_file, artifact_path)
 
         verify_artifact_path(artifact_path)
 
@@ -510,8 +501,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             local_dir: Path to the local directory containing artifacts
             artifact_path: Optional path within the artifact store
         """
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: log_artifacts({local_dir}, {artifact_path})")
+        _logger.debug("Cloudsmith: log_artifacts(%s, %s)", local_dir, artifact_path)
 
         verify_artifact_path(artifact_path)
         local_dir = os.path.abspath(local_dir)
@@ -542,8 +532,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         requested path, building results from a full preloaded tree of all
         artifacts for the run.
         """
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: list_artifacts({path})")
+        _logger.debug("Cloudsmith: list_artifacts(%s)", path)
 
         # Normalize base and requested paths
         base_prefix = self.base_path.strip("/") if self.base_path else ""
@@ -573,23 +562,20 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             q_parts.append(f"tag:experiment-{exp_id}")
         query = " and ".join(q_parts)
 
-        if self.debug_mode:
-            _logger.info(
-                (
-                    "Cloudsmith: base_prefix=%r, requested_path=%r, "
-                    "exp_id=%r, run_id=%r, query=%r"
-                ),
-                base_prefix,
-                requested_path,
-                exp_id,
-                run_id,
-                query,
-            )
+        _logger.debug(
+            (
+                "Cloudsmith: base_prefix=%r, requested_path=%r, "
+                "exp_id=%r, run_id=%r, query=%r"
+            ),
+            base_prefix,
+            requested_path,
+            exp_id,
+            run_id,
+            query,
+        )
 
         packages = self._paginate_packages(query)
-
-        if self.debug_mode:
-            _logger.info("Cloudsmith: fetched %d packages", len(packages))
+        _logger.debug("Cloudsmith: fetched %d packages", len(packages))
 
         # Helper: choose package file size robustly
         def _pkg_size(pkg: dict) -> int:
@@ -602,11 +588,11 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                             return int(f.get("size") or 0)
                     if files:
                         return int(files[0].get("size") or 0)
-                except Exception:
+                except (KeyError, ValueError, TypeError):
                     pass
             try:
                 return int(size or 0)
-            except Exception:
+            except (TypeError, ValueError):
                 return 0
 
         # Helper: normalize an absolute artifact path to repo-root relative
@@ -667,11 +653,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                     node = node["dirs"][seg]
                 else:
                     # Path doesn't exist
-                    if self.debug_mode:
-                        _logger.info(
-                            "Cloudsmith: requested path %r not found in tree",
-                            requested_path,
-                        )
+                    _logger.debug(
+                        "Cloudsmith: requested path %r not found in tree",
+                        requested_path,
+                    )
                     return []
 
         # Materialize immediate children as FileInfo
@@ -694,12 +679,11 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                 )
             )
 
-        if self.debug_mode:
-            _logger.info(
-                "Cloudsmith: list_artifacts -> %d items for path=%r",
-                len(results),
-                path,
-            )
+        _logger.debug(
+            "Cloudsmith: list_artifacts -> %d items for path=%r",
+            len(results),
+            path,
+        )
         return results
 
     def _extract_artifact_path_from_package(self, package: dict) -> Optional[str]:
@@ -743,10 +727,9 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         """
         Download a file from Cloudsmith to local storage.
         """
-        if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: _download_file({remote_file_path}, {local_path})"
-            )
+        _logger.debug(
+            "Cloudsmith: _download_file(%s, %s)", remote_file_path, local_path
+        )
 
         # Fetch packages with strict per-run query when possible
         exp_guess, run_guess = self._infer_mlflow_context(self.base_path)
@@ -779,14 +762,12 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         else:
             expected_full_path = remote_file_path.strip("/")
 
-        if self.debug_mode:
-            _logger.info(
-                f"Cloudsmith: Looking for file with path: {expected_full_path}"
-            )
-            _logger.info(
-                f"Cloudsmith: Base path: {self.base_path}, "
-                f"Remote path: {remote_file_path}"
-            )
+        _logger.debug("Cloudsmith: Looking for file with path: %s", expected_full_path)
+        _logger.debug(
+            "Cloudsmith: Base path: %s, Remote path: %s",
+            self.base_path,
+            remote_file_path,
+        )
 
         for package in packages:
             description = package.get("description", "") or ""
@@ -806,15 +787,14 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                         .split("(", 1)[0]
                         .strip()
                     )
-                except Exception:
+                except (IndexError, ValueError):
                     desc_path = None
 
-            if self.debug_mode:
-                _logger.info(
-                    "Cloudsmith: Checking package %s with desc_path=%s",
-                    package.get("name", "unknown"),
-                    desc_path,
-                )
+            _logger.debug(
+                "Cloudsmith: Checking package %s with desc_path=%s",
+                package.get("name", "unknown"),
+                desc_path,
+            )
 
             # Try multiple path matching strategies
             possible_paths = [expected_full_path]
@@ -833,11 +813,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                 for possible_path in possible_paths:
                     if desc_path_clean == possible_path:
                         target_package = package
-                        if self.debug_mode:
-                            _logger.info(
-                                ("Cloudsmith: Found match via description " "path: %s"),
-                                desc_path_clean,
-                            )
+                        _logger.debug(
+                            "Cloudsmith: Found match via description path: %s",
+                            desc_path_clean,
+                        )
                         break
                 if target_package:
                     break
@@ -849,11 +828,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                     for possible_path in possible_paths:
                         if tag_path == possible_path:
                             target_package = package
-                            if self.debug_mode:
-                                _logger.info(
-                                    ("Cloudsmith: Found match via tag " "path: %s"),
-                                    tag_path,
-                                )
+                            _logger.debug(
+                                "Cloudsmith: Found match via tag path: %s",
+                                tag_path,
+                            )
                             break
                     if target_package:
                         break
@@ -864,53 +842,44 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             filename = package.get("filename", "")
             if filename == os.path.basename(remote_file_path):
                 target_package = package
-                if self.debug_mode:
-                    _logger.info(
-                        "Cloudsmith: Found match via filename: %s",
-                        filename,
-                    )
+                _logger.debug("Cloudsmith: Found match via filename: %s", filename)
                 break
 
         if not target_package:
-            if self.debug_mode:
-                _logger.error(
-                    "Cloudsmith: No package found for path: %s",
-                    expected_full_path,
+            _logger.debug(
+                "Cloudsmith: No package found for path: %s", expected_full_path
+            )
+            _logger.debug("Cloudsmith: Available packages:")
+            for pkg in packages[:5]:  # Show first 5 packages for debugging
+                desc = pkg.get("description", "")
+                desc_path = None
+                if "MLflow artifact:" in desc:
+                    try:
+                        desc_path = (
+                            desc.split("MLflow artifact:", 1)[1]
+                            .split("(", 1)[0]
+                            .strip()
+                        )
+                    except (IndexError, ValueError):
+                        pass
+                _logger.debug(
+                    "  - %s: %s",
+                    pkg.get("name", "unknown"),
+                    desc_path,
                 )
-                _logger.error("Cloudsmith: Available packages:")
-                for pkg in packages[:5]:  # Show first 5 packages for debugging
-                    desc = pkg.get("description", "")
-                    desc_path = None
-                    if "MLflow artifact:" in desc:
-                        try:
-                            desc_path = (
-                                desc.split("MLflow artifact:", 1)[1]
-                                .split("(", 1)[0]
-                                .strip()
-                            )
-                        except Exception:
-                            pass
-                    _logger.error(
-                        "  - %s: %s",
-                        pkg.get("name", "unknown"),
-                        desc_path,
-                    )
             raise FileNotFoundError(f"Artifact not found: {remote_file_path}")
 
         cdn_url = target_package.get("cdn_url") or target_package.get("download_url")
         if not cdn_url:
             raise RuntimeError(f"No download URL available for {remote_file_path}")
-
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: Downloading from {cdn_url}")
+        _logger.info("Cloudsmith: Downloading from %s", cdn_url)
 
         # Use authentication for private repositories
         headers = {"Authorization": f"Bearer {self.api_key}"}
         response = requests.get(cdn_url, stream=True, headers=headers)
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: Response status: {response.status_code}")
-            if response.status_code != 200:
-                _logger.info(f"Cloudsmith: Response headers: {dict(response.headers)}")
+        _logger.debug("Cloudsmith: Response status: %s", response.status_code)
+        if response.status_code != 200:
+            _logger.debug("Cloudsmith: Response headers: %s", dict(response.headers))
 
         if response.status_code != 200:
             error_msg = (
@@ -925,9 +894,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             for chunk in response.iter_content(chunk_size=8192):
                 if chunk:
                     f.write(chunk)
-
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: Download complete: {local_path}")
+        _logger.debug("Cloudsmith: Download complete: %s", local_path)
 
     def _path_has_prefix(self, path: str, prefix: str) -> bool:
         """Return True if path equals prefix or starts with prefix + '/'."""
@@ -972,8 +939,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
             For single files, returns the file path.
             For directories, returns the directory path.
         """
-        if self.debug_mode:
-            _logger.info(f"Cloudsmith: download_artifacts({artifact_path}, {dst_path})")
+        _logger.debug("Cloudsmith: download_artifacts(%s, %s)", artifact_path, dst_path)
 
         # Use artifact_path or default to empty string (root)
         artifact_path = artifact_path or ""
