@@ -26,7 +26,7 @@ _logger = logging.getLogger(__name__)
 
 VERSION = "0.1.0"
 CLOUDSMITH_API_BASE = "https://api.cloudsmith.io/v1"
-
+CHUNK_SIZE = 100 * 1024 * 1024  # 100MB threshold
 
 class CloudsmithArtifactRepository(ArtifactRepository):
     """
@@ -386,89 +386,104 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         return False
 
     def _upload_file_to_cloudsmith(
-        self, local_file: str, artifact_path: Optional[str] = None
-    ) -> str:
-        """
-        Upload a file to Cloudsmith as a RAW package.
+            self, local_file: str, artifact_path: Optional[str] = None
+        ) -> str:
+            """
+            Upload a file to Cloudsmith as a RAW package.
 
-        Args:
-            local_file: Path to the local file to upload
-            artifact_path: MLflow artifact path
+            Args:
+                local_file: Path to the local file to upload
+                artifact_path: MLflow artifact path
 
-        Returns:
-            str: Package identifier
-        """
-        if self.debug_mode:
+            Returns:
+                str: Package identifier
+            """
             _logger.info("Cloudsmith: Uploading %s as %s", local_file, artifact_path)
 
-        filename = os.path.basename(local_file)
-        md5_hash, sha256_hash = self._calculate_checksums(local_file)
+            filename = os.path.basename(local_file)
+            file_size = os.path.getsize(local_file)
+            md5_hash, sha256_hash = self._calculate_checksums(local_file)
+            is_multi = file_size > CHUNK_SIZE
 
-        # Step 1: Request upload URL
-        upload_request = {
-            "filename": filename,
-            "md5_checksum": md5_hash,
-            "sha256_checksum": sha256_hash,
-        }
+            # 1. Request upload
+            upload_req = {
+                "filename": filename,
+                "md5_checksum": md5_hash,
+                "sha256_checksum": sha256_hash,
+            }
+            if is_multi:
+                upload_req["method"] = "put_parts"
 
-        files_url = f"{CLOUDSMITH_API_BASE}/files/{self.owner}/{self.repository}/"
-        response = requests.post(
-            files_url, headers=self._get_headers(), json=upload_request
-        )
+            files_url = f"{CLOUDSMITH_API_BASE}/files/{self.owner}/{self.repository}/"
+            resp = requests.post(files_url, headers=self._get_headers(), json=upload_req)
+            if resp.status_code != 202:
+                raise RuntimeError(f"Failed to request upload URL: {resp.text}")
+            data = resp.json()
+            upload_url = data["upload_url"]
+            upload_fields = data.get("upload_fields", {})
+            file_id = data["identifier"]
+            _logger.debug("Cloudsmith: Upload prepared id=%s multi=%s", file_id, is_multi)
 
-        if response.status_code != 202:
-            raise RuntimeError(f"Failed to request upload URL: {response.text}")
+            # 2. Upload file (single vs multi)
+            if is_multi:
+                part = 1
+                with open(local_file, "rb") as fh:
+                    while True:
+                        chunk = fh.read(CHUNK_SIZE)
+                        if not chunk:
+                            break
+                        r = requests.put(
+                            upload_url,
+                            headers={"X-Api-Key": self.api_key},
+                            params={"upload_id": file_id, "part_number": part},
+                            data=chunk,
+                        )
+                        if r.status_code not in (200, 201, 204):
+                            raise RuntimeError(
+                                f"Failed uploading part {part}: {r.status_code} {r.text[:160]}"
+                            )
+                        part += 1
+                complete_url = (
+                    f"{CLOUDSMITH_API_BASE}/files/{self.owner}/{self.repository}/{file_id}/complete/"
+                )
+                comp_payload = {"upload_id": file_id, "complete": True}
+                c_resp = requests.post(
+                    complete_url, headers=self._get_headers(), json=comp_payload
+                )
+                if c_resp.status_code not in (200, 201, 202):
+                    raise RuntimeError(
+                        f"Failed to complete multi-part upload: {c_resp.status_code} {c_resp.text[:160]}"
+                    )
+                _logger.debug("Cloudsmith: multi-part upload complete id=%s", file_id)
+            else:
+                with open(local_file, "rb") as fh:
+                    files = {"file": (filename, fh, "application/octet-stream")}
+                    u_resp = requests.post(
+                        upload_url, data=upload_fields, files=files
+                    )
+                if u_resp.status_code not in (200, 201, 204):
+                    raise RuntimeError(
+                        f"Failed to upload file: {u_resp.status_code} {u_resp.text[:160]}"
+                    )
 
-        upload_data = response.json()
-        upload_url = upload_data["upload_url"]
-        upload_fields = upload_data.get("upload_fields", {})
-        file_identifier = upload_data["identifier"]
-
-        if self.debug_mode:
-            _logger.info(
-                "Cloudsmith: Got upload URL and identifier: %s",
-                file_identifier,
+            # 3. Create package
+            meta = self._generate_package_metadata(artifact_path, local_file)
+            pkg_payload = {"package_file": file_id, **meta}
+            raw_url = (
+                f"{CLOUDSMITH_API_BASE}/packages/{self.owner}/{self.repository}/upload/raw/"
             )
+            p_resp = requests.post(raw_url, headers=self._get_headers(), json=pkg_payload)
+            if p_resp.status_code != 201:
+                raise RuntimeError(
+                    f"Failed to create RAW package: {p_resp.status_code} {p_resp.text[:200]}"
+                )
+            pkg = p_resp.json()
+            identifier = pkg["identifier_perm"]
+            _logger.debug("Cloudsmith: Created package %s", identifier)
 
-        # Step 2: Upload file to S3
-        with open(local_file, "rb") as f:
-            files = {"file": (filename, f, "application/octet-stream")}
-            upload_response = requests.post(upload_url, data=upload_fields, files=files)
-
-        if upload_response.status_code not in [200, 201, 204]:
-            raise RuntimeError(f"Failed to upload file: {upload_response.text}")
-
-        # Step 3: Create RAW package
-        package_metadata = self._generate_package_metadata(artifact_path, local_file)
-        package_data = {
-            "package_file": file_identifier,
-            **package_metadata,
-        }
-
-        raw_package_url = (
-            f"{CLOUDSMITH_API_BASE}/packages/"
-            f"{self.owner}/{self.repository}/upload/raw/"
-        )
-        package_response = requests.post(
-            raw_package_url, headers=self._get_headers(), json=package_data
-        )
-
-        if package_response.status_code != 201:
-            raise RuntimeError(f"Failed to create RAW package: {package_response.text}")
-
-        package_info = package_response.json()
-        package_identifier = package_info["identifier_perm"]
-
-        if self.debug_mode:
-            _logger.info(
-                "Cloudsmith: Created package with identifier: %s",
-                package_identifier,
-            )
-
-        # Wait for package to be synchronized if needed
-        self._wait_for_package_sync(package_identifier)
-
-        return package_identifier
+            # 4. Wait for sync
+            self._wait_for_package_sync(identifier)
+            return identifier
 
     def log_artifact(self, local_file: str, artifact_path: Optional[str] = None):
         """

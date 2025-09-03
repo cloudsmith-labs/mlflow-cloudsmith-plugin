@@ -184,6 +184,76 @@ class TestCloudsmithArtifactRepository(unittest.TestCase):
         finally:
             os.unlink(temp_path)
 
+    @patch("requests.post")
+    @patch("requests.put")
+    @patch("requests.get")
+    def test_upload_file_multipart_success(
+        self, mock_get, mock_put, mock_post
+    ):
+        """Test successful multi-part upload (minimal path)."""
+        # Force small CHUNK_SIZE so we don't create a huge file
+        from plugin import cloudsmith_repository as csr
+        original_chunk = csr.CHUNK_SIZE
+        csr.CHUNK_SIZE = 10  # bytes
+        try:
+            # Prepare file larger than 2 chunks
+            import tempfile
+            with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as f:
+                f.write(b"0123456789ABCDEFGHIJ")  # 20 bytes -> 2 chunks of 10
+                temp_path = f.name
+
+            # Mock sequence:
+            # 1) POST upload URL (202)
+            # 2) POST completion (200)
+            # 3) POST package create (201)
+            mock_upload_resp = Mock()
+            mock_upload_resp.status_code = 202
+            mock_upload_resp.json.return_value = {
+                "upload_url": "https://upload.example.com/file",
+                "upload_fields": {},
+                "identifier": "multi-id-123",
+            }
+            mock_complete_resp = Mock()
+            mock_complete_resp.status_code = 200
+            mock_complete_resp.json.return_value = {}
+            mock_pkg_resp = Mock()
+            mock_pkg_resp.status_code = 201
+            mock_pkg_resp.json.return_value = {
+                "identifier_perm": "pkg-multi-identifier"
+            }
+            mock_post.side_effect = [
+                mock_upload_resp,
+                mock_complete_resp,
+                mock_pkg_resp,
+            ]
+
+            # PUT per chunk
+            mock_put_resp = Mock()
+            mock_put_resp.status_code = 200
+            mock_put.return_value = mock_put_resp
+
+            # Sync polling GET
+            mock_sync_resp = Mock()
+            mock_sync_resp.status_code = 200
+            mock_sync_resp.json.return_value = {
+                "is_sync_completed": True,
+                "is_sync_failed": False,
+            }
+            mock_get.return_value = mock_sync_resp
+
+            result = self.repo._upload_file_to_cloudsmith(
+                temp_path, "test/mp.bin"
+            )
+            self.assertEqual(result, "pkg-multi-identifier")
+            # Ensure multi-part path used (>=2 PUT calls)
+            self.assertGreaterEqual(mock_put.call_count, 2)
+            # Ensure completion + package creation posts present
+            self.assertEqual(mock_post.call_count, 3)
+        finally:
+            csr.CHUNK_SIZE = original_chunk
+            if 'temp_path' in locals() and os.path.exists(temp_path):
+                os.unlink(temp_path)
+
     @patch(
         "plugin.cloudsmith_repository.CloudsmithArtifactRepository."
         "_upload_file_to_cloudsmith"
@@ -367,6 +437,33 @@ class TestCloudsmithIntegration(unittest.TestCase):
 
         finally:
             os.unlink(temp_path)
+
+    def test_integration_large_multipart_upload(self):  # pragma: no cover
+        """Test a large (multi-part) upload path if integration enabled.
+
+        Creates a file just over CHUNK_SIZE to force multi-part logic and
+        verifies it appears in listing under the integration directory.
+        """
+        from plugin import cloudsmith_repository as csr
+        import tempfile
+        large_path = None
+        try:
+            with tempfile.NamedTemporaryFile(delete=False) as f:
+                # Create sparse file of size CHUNK_SIZE + 1 byte
+                f.seek(csr.CHUNK_SIZE)
+                f.write(b"X")
+                large_path = f.name
+
+            # Upload (will trigger multi-part due to size)
+            self.repo.log_artifact(large_path, "integration/large")
+
+            # List artifacts under integration to ensure presence
+            artifacts = self.repo.list_artifacts("integration")
+            matched = [a for a in artifacts if "large" in a.path]
+            self.assertTrue(matched, "Large multi-part artifact not found in listing")
+        finally:
+            if large_path and os.path.exists(large_path):
+                os.unlink(large_path)
 
 
 if __name__ == "__main__":
