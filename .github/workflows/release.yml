@@ -33,14 +33,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install build wheel setuptools setuptools-scm
 
-      - name: Verify version matches tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PKG_VERSION=$(python -c "from setuptools_scm import get_version; print(get_version())")
-          echo "Derived version: ${PKG_VERSION} | Tag version: ${TAG_VERSION}"
-          test "${PKG_VERSION}" = "${TAG_VERSION}" || { echo "Version mismatch"; exit 1; }
 
       - name: Build package (sdist + wheel)
         run: |

@@ -7,7 +7,7 @@ name = "mlflow-cloudsmith-plugin"
 dynamic = ["version"]
 description = "MLflow plugin for storing artifacts in Cloudsmith repositories"
 readme = "README.md"
-license = "Apache-2.0"
+license = { file = "LICENSE" }
 authors = [{ name = "Cloudsmith Customer Engineering", email = "support@cloudsmith.com" }]
 requires-python = ">=3.8"
 dependencies = [
@@ -35,9 +35,9 @@ test = ["pytest>=6.0", "pytest-cov>=2.0"]
 cloudsmith = "plugin.cloudsmith_repository:CloudsmithArtifactRepository"
 
 [project.urls]
-"Source" = "https://github.com/bblizniak/mlflow-cloudsmith-plugin"
-"Bug Tracker" = "https://github.com/bblizniak/mlflow-cloudsmith-plugin/issues"
-"Documentation" = "https://github.com/bblizniak/mlflow-cloudsmith-plugin#readme"
+"Source" = "https://github.com/cloudsmith-io/mlflow-cloudsmith-plugin"
+"Bug Tracker" = "https://github.com/cloudsmith-io/mlflow-cloudsmith-plugin/issues"
+"Documentation" = "https://github.com/cloudsmith-io/mlflow-cloudsmith-plugin#readme"
 
 [tool.setuptools]
 packages = { find = { exclude = ["tests", "tests.*"] } }
