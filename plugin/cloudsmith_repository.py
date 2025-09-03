@@ -348,42 +348,112 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         Returns:
             bool: True if package is synchronized, False if timeout
         """
-        _logger.info(f"Cloudsmith: Waiting for package sync: {package_identifier}")
+        _logger.debug("Cloudsmith: Waiting for package sync: %s", package_identifier)
 
-        start_time = time.time()
-        while time.time() - start_time < max_wait_time:
+        wait_interval = 2.0
+        total_wait_interval = max(1.0, wait_interval)
+        last_progress = 0
+        first = True
+        start = time.time()
+
+        def _progress(payload: dict) -> int:
+            for key in ("sync_progress", "progress", "percentage"):
+                val = payload.get(key)
+                if isinstance(val, (int, float)):
+                    try:
+                        iv = int(val)
+                        if 0 <= iv <= 100:
+                            return max(1, iv)
+                    except (TypeError, ValueError):
+                        pass
+            return 0
+
+        while True:
+            elapsed = time.time() - start
+            if elapsed >= max_wait_time:
+                _logger.warning(
+                    "Cloudsmith: Package sync timeout after %.1fs: %s",
+                    elapsed,
+                    package_identifier,
+                )
+                return False
+
             try:
                 status_url = (
                     f"{CLOUDSMITH_API_BASE}/packages/"
                     f"{self.owner}/{self.repository}/"
                     f"{package_identifier}/status/"
                 )
-                response = requests.get(status_url, headers=self._get_headers())
-
-                if response.status_code == 200:
-                    status_data = response.json()
-                    if status_data.get("is_sync_completed", False):
-                        if self.debug_mode:
-                            _logger.info(
-                                "Cloudsmith: Package synchronized: %s",
-                                package_identifier,
-                            )
-                        return True
-                    elif status_data.get("is_sync_failed", False):
+                resp = requests.get(status_url, headers=self._get_headers())
+                if resp.status_code == 404:
+                    _logger.debug(
+                        "Cloudsmith: status 404 (not ready) for %s",
+                        package_identifier,
+                    )
+                elif resp.status_code != 200:
+                    _logger.debug(
+                        "Cloudsmith: status %s polling %s",
+                        resp.status_code,
+                        package_identifier,
+                    )
+                else:
+                    data = resp.json()
+                    ok = bool(data.get("is_sync_completed"))
+                    failed = bool(data.get("is_sync_failed"))
+                    prog = _progress(data)
+                    if prog > last_progress:
+                        delta = prog - last_progress
+                        last_progress = prog
                         _logger.debug(
-                            "Cloudsmith: Package sync failed: %s",
+                            "Cloudsmith: sync progress +%d -> %d%% (%s)",
+                            delta,
+                            prog,
                             package_identifier,
                         )
+                    if ok:
+                        if last_progress < 100:
+                            _logger.debug(
+                                "Cloudsmith: forcing progress to 100%% (%s)",
+                                package_identifier,
+                            )
+                        _logger.debug(
+                            "Cloudsmith: Package synchronized in %.2fs: %s",
+                            elapsed,
+                            package_identifier,
+                        )
+                        return True
+                    if failed:
+                        reason = data.get("sync_failure_reason") or data.get("reason")
+                        if reason:
+                            _logger.warning(
+                                "Cloudsmith: Package sync failed (%s): %s",
+                                package_identifier,
+                                reason,
+                            )
+                        else:
+                            _logger.warning(
+                                "Cloudsmith: Package sync failed (no reason): %s",
+                                package_identifier,
+                            )
                         return False
+            except requests.RequestException as e:
+                _logger.debug(
+                    "Cloudsmith: transient HTTP error waiting for %s: %s",
+                    package_identifier,
+                    e,
+                )
+            except ValueError as e:
+                _logger.debug(
+                    "Cloudsmith: JSON parse error waiting for %s: %s",
+                    package_identifier,
+                    e,
+                )
 
-                time.sleep(2)  # Wait 2 seconds before next check
-
-            except Exception as e:
-                _logger.debug("Cloudsmith: Error checking sync status: %s", e)
-                time.sleep(2)
-
-        _logger.debug(f"Cloudsmith: Package sync timeout: " f"{package_identifier}")
-        return False
+            if first:
+                first = False
+            else:
+                time.sleep(total_wait_interval)
+                total_wait_interval = min(300.0, total_wait_interval + wait_interval)
 
     def _upload_file_to_cloudsmith(
             self, local_file: str, artifact_path: Optional[str] = None
