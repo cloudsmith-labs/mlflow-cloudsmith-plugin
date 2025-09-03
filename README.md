@@ -53,6 +53,15 @@ repo.log_artifact("model.pkl", "models/production")
 for info in repo.list_artifacts("models"):
     print(info.path, info.file_size, info.is_dir)
 ```
+### Example startup:
+
+```bash
+mlflow server \
+  --host 127.0.0.1 \
+  --port 5000 \
+  --artifacts-destination cloudsmith://<CLOUDSMITH_NAMESPACE>/<CLOUDSMITH_REPO>
+```
+
 
 ---
 
@@ -187,37 +196,7 @@ CLOUDSMITH_API_KEY="" CLOUDSMITH_OWNER=myorg CLOUDSMITH_REPO=myrepo \
 
 ## Contributing
 
-We welcome contributions!
-
-**Setup**
-
-```bash
-# Create & activate virtual environment
-pip install -e .
-pip install -r requirements.txt
-```
-
-**Run Checks**
-
-```bash
-# Lint & Format
-flake8 plugin
-black --check plugin tests
-
-# Tests
-pytest -q
-```
-
----
-
-## Continuous Integration
-
-* **GitHub Actions** runs:
-
-  * `flake8`
-  * `black --check`
-  * `pytest` (with coverage)
-* Python versions: **3.8–3.12**
+We welcome contributions! Please see [CONTRIBUTING](CONTRIBUTING.md) for more details.
 
 ---
 
