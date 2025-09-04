@@ -4,6 +4,7 @@
 # Build outputs
 dist/
 mlflow_cloudsmith_plugin.egg-info/
+.coverage
 
 # Python bytecode
 __pycache__/
