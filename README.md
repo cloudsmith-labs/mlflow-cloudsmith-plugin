@@ -20,9 +20,7 @@
 ## Installation
 
 ```bash
-pip install \
-  --index-url=https://dl.cloudsmith.io/public/cloudsmith/cloudsmith-mlflow-plugin/python/simple/ \
-  mlflow-cloudsmith
+pip install mlflow-cloudsmith
 ```
 
 ---
