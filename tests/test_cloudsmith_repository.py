@@ -251,7 +251,7 @@ class TestCloudsmithArtifactRepository(unittest.TestCase):
             self.assertEqual(mock_post.call_count, 3)
         finally:
             csr.CHUNK_SIZE = original_chunk
-            if 'temp_path' in locals() and os.path.exists(temp_path):
+            if temp_path and os.path.exists(temp_path):
                 os.unlink(temp_path)
 
     @patch(

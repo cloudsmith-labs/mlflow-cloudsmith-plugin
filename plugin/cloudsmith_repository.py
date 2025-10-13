@@ -1,3 +1,4 @@
+# Copyright 2025 Cloudsmith Ltd
 """
 Cloudsmith MLflow plugin - Main repository implementation.
 
@@ -957,8 +958,7 @@ class CloudsmithArtifactRepository(ArtifactRepository):
         headers = {"Authorization": f"Bearer {self.api_key}"}
         response = requests.get(cdn_url, stream=True, headers=headers)
         _logger.debug("Cloudsmith: Response status: %s", response.status_code)
-        if response.status_code != 200:
-            _logger.debug("Cloudsmith: Response headers: %s", dict(response.headers))
+        _logger.debug("Cloudsmith: Response headers: %s", dict(response.headers))
 
         if response.status_code != 200:
             error_msg = (
