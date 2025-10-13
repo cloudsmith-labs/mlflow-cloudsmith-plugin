@@ -385,17 +385,18 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                     f"{package_identifier}/status/"
                 )
                 resp = requests.get(status_url, headers=self._get_headers())
-                if resp.status_code == 404:
-                    _logger.debug(
-                        "Cloudsmith: status 404 (not ready) for %s",
-                        package_identifier,
-                    )
-                elif resp.status_code != 200:
-                    _logger.debug(
-                        "Cloudsmith: status %s polling %s",
-                        resp.status_code,
-                        package_identifier,
-                    )
+                if resp.status_code != 200:
+                    if resp.status_code == 404:
+                        _logger.debug(
+                            "Cloudsmith: status 404 (not ready) for %s",
+                            package_identifier,
+                        )
+                    else:
+                        _logger.debug(
+                            "Cloudsmith: status %s polling %s",
+                            resp.status_code,
+                            package_identifier,
+                        )
                 else:
                     data = resp.json()
                     ok = bool(data.get("is_sync_completed"))
@@ -410,11 +411,10 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                             prog,
                             package_identifier,
                         )
-                    if ok:
-                        if last_progress < 100:
-                            _logger.debug(
-                                "Cloudsmith: forcing progress to 100%% (%s)",
-                                package_identifier,
+                    if ok and last_progress < 100:
+                        _logger.debug(
+                            "Cloudsmith: forcing progress to 100% (%s)",
+                            package_identifier,
                             )
                         _logger.debug(
                             "Cloudsmith: Package synchronized in %.2fs: %s",
@@ -424,17 +424,11 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                         return True
                     if failed:
                         reason = data.get("sync_failure_reason") or data.get("reason")
-                        if reason:
-                            _logger.warning(
-                                "Cloudsmith: Package sync failed (%s): %s",
-                                package_identifier,
-                                reason,
-                            )
-                        else:
-                            _logger.warning(
-                                "Cloudsmith: Package sync failed (no reason): %s",
-                                package_identifier,
-                            )
+                        _logger.warning(
+                            "Cloudsmith: Package sync failed (%s): %s",
+                            package_identifier,
+                            reason or "no reason",
+                        )
                         return False
             except requests.RequestException as e:
                 _logger.debug(
