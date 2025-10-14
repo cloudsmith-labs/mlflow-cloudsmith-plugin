@@ -97,7 +97,7 @@ class TestCloudsmithArtifactRepository(unittest.TestCase):
         headers = self.repo._get_headers()
         self.assertEqual(headers["Authorization"], f"Bearer {self.api_key}")
         self.assertEqual(headers["Content-Type"], "application/json")
-        self.assertIn("mlflow-cloudsmith-plugin", headers["User-Agent"])
+        self.assertIn("mlflow-cloudsmith", headers["User-Agent"])
 
     def test_generate_package_metadata(self):
         """Test package metadata generation."""

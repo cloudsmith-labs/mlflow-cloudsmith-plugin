@@ -1,6 +1,6 @@
 # MLflow Cloudsmith Plugin
 
-[![CI](https://github.com/BartoszBlizniak/mlflow-cloudsmith-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/BartoszBlizniak/mlflow-cloudsmith-plugin/actions/workflows/ci.yml)
+[![CI](https://github.com/cloudsmith-io/mlflow-cloudsmith-plugin/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/cloudsmith-io/mlflow-cloudsmith-plugin/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.8–3.12](https://img.shields.io/badge/python-3.8%E2%80%933.12-blue.svg)](https://www.python.org/downloads/)
 [![MLflow 2.x](https://img.shields.io/badge/MLflow-2.x-orange.svg)](https://mlflow.org/)
@@ -20,9 +20,7 @@
 ## Installation
 
 ```bash
-pip install \
-  --index-url=https://dl.cloudsmith.io/public/cloudsmith/cloudsmith-mlflow-plugin/python/simple/ \
-  mlflow-cloudsmith-plugin
+pip install mlflow-cloudsmith
 ```
 
 ---

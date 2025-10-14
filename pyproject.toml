@@ -3,7 +3,7 @@ requires = ["setuptools>=69", "wheel", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mlflow-cloudsmith-plugin"
+name = "mlflow-cloudsmith"
 dynamic = ["version"]
 description = "MLflow plugin for storing artifacts in Cloudsmith repositories"
 readme = "README.md"
