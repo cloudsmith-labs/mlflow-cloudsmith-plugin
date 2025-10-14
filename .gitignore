@@ -3,7 +3,7 @@
 
 # Build outputs
 dist/
-mlflow_cloudsmith_plugin.egg-info/
+mlflow_cloudsmith.egg-info/
 .coverage
 
 # Python bytecode
