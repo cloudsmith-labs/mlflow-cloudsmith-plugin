@@ -412,14 +412,11 @@ class CloudsmithArtifactRepository(ArtifactRepository):
                             prog,
                             package_identifier,
                         )
-                    if ok and last_progress < 100:
+                    if ok:
                         _logger.debug(
-                            "Cloudsmith: forcing progress to 100% (%s)",
-                            package_identifier,
-                            )
-                        _logger.debug(
-                            "Cloudsmith: Package synchronized in %.2fs: %s",
+                            "Cloudsmith: Package synchronized in %.2fs (%d%%): %s",
                             elapsed,
+                            prog,
                             package_identifier,
                         )
                         return True
