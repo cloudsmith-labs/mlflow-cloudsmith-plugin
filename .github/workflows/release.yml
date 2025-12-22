@@ -50,7 +50,7 @@ jobs:
             dist/*.tar.gz
 
       - name: Install and authenticate Cloudsmith CLI (OIDC)
-        uses: cloudsmith-io/cloudsmith-cli-action@v1.0.3
+        uses: cloudsmith-io/cloudsmith-cli-action@v2
         with:
           oidc-namespace: ${{ env.CLOUDSMITH_OWNER }}
           oidc-service-slug: ${{ env.CLOUDSMITH_SERVICE_SLUG }}
