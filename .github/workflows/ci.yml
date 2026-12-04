@@ -10,6 +10,11 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLOUDSMITH_DEPS: ${{ secrets.CLOUDSMITH_DEPS_API_HOST != '' }}
     strategy:
       matrix:
         python-version: [3.8, "3.12"]
@@ -23,8 +28,49 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
+        if: env.CLOUDSMITH_DEPS != 'true'
         run: |
           python -m pip install --upgrade pip
+          pip install -e .[test]
+          pip install flake8 black build
+
+      - name: Install the Cloudsmith CLI
+        if: env.CLOUDSMITH_DEPS == 'true'
+        id: cloudsmith-cli
+        uses: $/.github/actions/install-cloudsmith-cli
+
+      # pip before 23.1 cannot use keyring, and keyring is not installed yet.
+      # So these installs put the token in the index URL.
+      - name: Install pip and keyring with cloudsmith-keyring
+        if: env.CLOUDSMITH_DEPS == 'true'
+        env:
+          CLOUDSMITH_API_HOST: https://${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_REPO: ${{ secrets.CLOUDSMITH_DEPS_REPO }}
+          DOWNLOAD_DOMAIN: ${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}
+          CLOUDSMITH_CLI: ${{ steps.cloudsmith-cli.outputs.executable }}
+        run: |
+          set -euo pipefail
+          token="$("${CLOUDSMITH_CLI}" credential-helper generic | jq -r .password)"
+          echo "::add-mask::${token}"
+          index_url="https://token:${token}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
+          python -m pip install --index-url "${index_url}" --upgrade pip
+          pipx install --index-url "${index_url}" keyring
+          pipx inject --index-url "${index_url}" keyring "git+https://github.com/cloudsmith-labs/cloudsmith-keyring@8a558b3be85f00717db1f8ef8b154edbc0e4f796"
+
+      - name: Install dependencies from Cloudsmith
+        if: env.CLOUDSMITH_DEPS == 'true'
+        env:
+          CLOUDSMITH_API_HOST: https://${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.executable }}
+          PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
+          PIP_KEYRING_PROVIDER: subprocess
+        run: |
           pip install -e .[test]
           pip install flake8 black build
 
@@ -44,6 +90,21 @@ jobs:
           python -m pytest tests/ -v --cov=plugin --cov-report=xml
 
       - name: Build package
+        if: env.CLOUDSMITH_DEPS != 'true'
+        run: |
+          python -m build
+          ls -1 dist
+
+      - name: Build package with Cloudsmith dependencies
+        if: env.CLOUDSMITH_DEPS == 'true'
+        env:
+          CLOUDSMITH_API_HOST: https://${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.executable }}
+          PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
+          PIP_KEYRING_PROVIDER: subprocess
         run: |
           python -m build
           ls -1 dist
