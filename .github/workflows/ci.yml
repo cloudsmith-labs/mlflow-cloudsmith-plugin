@@ -36,7 +36,8 @@ jobs:
 
       - name: Install the Cloudsmith CLI
         if: env.CLOUDSMITH_DEPS == 'true'
-        uses: cloudsmith-io/cloudsmith-cli-action@3efe6b9471642fbe111d3dd158894310b3457e56 # v3.4.1
+        id: cloudsmith-cli
+        uses: $/.github/actions/install-cloudsmith-cli
 
       # pip before 23.1 cannot use keyring, and keyring is not installed yet.
       # So these installs put the token in the index URL.
@@ -49,9 +50,10 @@ jobs:
           CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
           CLOUDSMITH_REPO: ${{ secrets.CLOUDSMITH_DEPS_REPO }}
           DOWNLOAD_DOMAIN: ${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}
+          CLOUDSMITH_CLI: ${{ steps.cloudsmith-cli.outputs.executable }}
         run: |
           set -euo pipefail
-          token="$(cloudsmith credential-helper generic | jq -r .password)"
+          token="$("${CLOUDSMITH_CLI}" credential-helper generic | jq -r .password)"
           echo "::add-mask::${token}"
           index_url="https://token:${token}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
           python -m pip install --index-url "${index_url}" --upgrade pip
@@ -65,6 +67,7 @@ jobs:
           CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
           CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
           CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.executable }}
           PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
           PIP_KEYRING_PROVIDER: subprocess
         run: |
@@ -99,6 +102,7 @@ jobs:
           CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
           CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
           CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.executable }}
           PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
           PIP_KEYRING_PROVIDER: subprocess
         run: |
