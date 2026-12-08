@@ -14,6 +14,8 @@ jobs:
       contents: read
       id-token: write
     env:
+      # pip 26.0 and later ignore releases younger than 7 days.
+      PIP_UPLOADED_PRIOR_TO: P7D
       CLOUDSMITH_DEPS: ${{ secrets.CLOUDSMITH_DEPS_API_HOST != '' }}
     strategy:
       matrix:
