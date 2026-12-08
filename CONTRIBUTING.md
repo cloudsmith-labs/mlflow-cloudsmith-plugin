@@ -30,6 +30,6 @@ pytest -q
   * `flake8`
   * `black --check`
   * `pytest` (with coverage)
-* Python versions: **3.8–3.12**
+* Python versions: **3.11–3.12**
 
 ---
