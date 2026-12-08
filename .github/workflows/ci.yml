@@ -37,7 +37,7 @@ jobs:
       - name: Install the Cloudsmith CLI
         if: env.CLOUDSMITH_DEPS == 'true'
         id: cloudsmith-cli
-        uses: $/.github/actions/install-cloudsmith-cli
+        uses: ./.github/actions/install-cloudsmith-cli
 
       # pip before 23.1 cannot use keyring, and keyring is not installed yet.
       # So these installs put the token in the index URL.
