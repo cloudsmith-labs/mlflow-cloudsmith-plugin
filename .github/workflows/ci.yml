@@ -38,28 +38,30 @@ jobs:
           pip install -e .[test]
           pip install flake8 black build
 
+      # The commit is unreleased (cloudsmith-io/cloudsmith-cli-action#68). Pin the release tag after it is released.
       - name: Install the Cloudsmith CLI
         if: env.CLOUDSMITH_DEPS == 'true'
         id: cloudsmith-cli
-        uses: ./.github/actions/install-cloudsmith-cli
+        uses: cloudsmith-io/cloudsmith-cli-action@4e28851a6a46749b89079390896177df331177f3
+        with:
+          api-host: ${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          oidc-namespace: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          oidc-service-slug: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          export-auth-token: "true"
+          configure-environment: "false"
 
       # pip before 23.1 cannot use keyring, and keyring is not installed yet.
       # So these installs put the token in the index URL.
       - name: Install pip and keyring with cloudsmith-keyring
         if: env.CLOUDSMITH_DEPS == 'true'
         env:
-          CLOUDSMITH_API_HOST: https://${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
           CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
-          CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
-          CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
           CLOUDSMITH_REPO: ${{ secrets.CLOUDSMITH_DEPS_REPO }}
           DOWNLOAD_DOMAIN: ${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}
-          CLOUDSMITH_CLI: ${{ steps.cloudsmith-cli.outputs.executable }}
+          CLOUDSMITH_TOKEN: ${{ steps.cloudsmith-cli.outputs.oidc-token }}
         run: |
           set -euo pipefail
-          token="$("${CLOUDSMITH_CLI}" credential-helper generic | jq -r .password)"
-          echo "::add-mask::${token}"
-          index_url="https://token:${token}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
+          index_url="https://token:${CLOUDSMITH_TOKEN}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
           python -m pip install --index-url "${index_url}" --upgrade pip
           pipx install --index-url "${index_url}" keyring
           pipx inject --index-url "${index_url}" keyring "git+https://github.com/cloudsmith-labs/cloudsmith-keyring@8a558b3be85f00717db1f8ef8b154edbc0e4f796"
@@ -71,7 +73,7 @@ jobs:
           CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
           CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
           CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
-          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.executable }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.cli-path }}
           PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
           PIP_KEYRING_PROVIDER: subprocess
         run: |
@@ -106,7 +108,7 @@ jobs:
           CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
           CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
           CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
-          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.executable }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.cli-path }}
           PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
           PIP_KEYRING_PROVIDER: subprocess
         run: |
