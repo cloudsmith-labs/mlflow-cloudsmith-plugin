@@ -60,10 +60,11 @@ jobs:
           CLOUDSMITH_TOKEN: ${{ steps.cloudsmith-cli.outputs.oidc-token }}
         run: |
           set -euo pipefail
-          index_url="https://token:${CLOUDSMITH_TOKEN}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
-          python -m pip install --index-url "${index_url}" --upgrade pip
-          pipx install --index-url "${index_url}" keyring
-          pipx inject --index-url "${index_url}" keyring "git+https://github.com/cloudsmith-labs/cloudsmith-keyring@8a558b3be85f00717db1f8ef8b154edbc0e4f796"
+          # pipx saves --index-url in pipx_metadata.json, so give the URL to pip through the environment.
+          export PIP_INDEX_URL="https://token:${CLOUDSMITH_TOKEN}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
+          python -m pip install --upgrade pip
+          pipx install keyring
+          pipx inject keyring "git+https://github.com/cloudsmith-labs/cloudsmith-keyring@8a558b3be85f00717db1f8ef8b154edbc0e4f796"
 
       - name: Install dependencies from Cloudsmith
         if: env.CLOUDSMITH_DEPS == 'true'
