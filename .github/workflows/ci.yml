@@ -9,23 +9,75 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # pip 26.0 and later ignore releases younger than 7 days.
+      PIP_UPLOADED_PRIOR_TO: P7D
+      CLOUDSMITH_DEPS: ${{ secrets.CLOUDSMITH_DEPS_API_HOST != '' }}
     strategy:
       matrix:
-        python-version: [3.8, "3.12"]
+        python-version: ["3.11", "3.12"]
 
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v4
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
+        if: env.CLOUDSMITH_DEPS != 'true'
         run: |
           python -m pip install --upgrade pip
           pip install -e .[test]
+          pip install flake8 black build
+
+      - name: Install the Cloudsmith CLI
+        if: env.CLOUDSMITH_DEPS == 'true'
+        id: cloudsmith-cli
+        uses: cloudsmith-io/cloudsmith-cli-action@b8b25737af58a0fbd0123926518dd334d23c4d5c # v3.5.0
+        with:
+          api-host: ${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          oidc-namespace: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          oidc-service-slug: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          export-auth-token: "true"
+          configure-environment: "false"
+
+      # pip before 23.1 cannot use keyring, and keyring is not installed yet.
+      # So these installs put the token in the index URL.
+      - name: Install pip and keyring with cloudsmith-keyring
+        if: env.CLOUDSMITH_DEPS == 'true'
+        env:
+          CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          CLOUDSMITH_REPO: ${{ secrets.CLOUDSMITH_DEPS_REPO }}
+          DOWNLOAD_DOMAIN: ${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}
+          CLOUDSMITH_TOKEN: ${{ steps.cloudsmith-cli.outputs.oidc-token }}
+        run: |
+          set -euo pipefail
+          # pipx saves --index-url in pipx_metadata.json, so give the URL to pip through the environment.
+          export PIP_INDEX_URL="https://token:${CLOUDSMITH_TOKEN}@${DOWNLOAD_DOMAIN}/basic/${CLOUDSMITH_ORG}/${CLOUDSMITH_REPO}/python/simple/"
+          python -m pip install --upgrade pip
+          pipx install keyring
+          pipx inject keyring "git+https://github.com/cloudsmith-labs/cloudsmith-keyring@8a558b3be85f00717db1f8ef8b154edbc0e4f796"
+
+      - name: Install dependencies from Cloudsmith
+        if: env.CLOUDSMITH_DEPS == 'true'
+        env:
+          CLOUDSMITH_API_HOST: https://${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.cli-path }}
+          PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
+          PIP_KEYRING_PROVIDER: subprocess
+        run: |
+          pip install -e '.[test]'
           pip install flake8 black build
 
       - name: Format code with Black (non-blocking)
@@ -44,13 +96,28 @@ jobs:
           python -m pytest tests/ -v --cov=plugin --cov-report=xml
 
       - name: Build package
+        if: env.CLOUDSMITH_DEPS != 'true'
+        run: |
+          python -m build
+          ls -1 dist
+
+      - name: Build package with Cloudsmith dependencies
+        if: env.CLOUDSMITH_DEPS == 'true'
+        env:
+          CLOUDSMITH_API_HOST: https://${{ secrets.CLOUDSMITH_DEPS_API_HOST }}
+          CLOUDSMITH_ORG: ${{ secrets.CLOUDSMITH_DEPS_ORG }}
+          CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_DEPS_SERVICE_SLUG }}
+          CLOUDSMITH_OIDC_AUDIENCE: https://github.com/${{ github.repository_owner }}
+          CLOUDSMITH_CLI_PATH: ${{ steps.cloudsmith-cli.outputs.cli-path }}
+          PIP_INDEX_URL: https://token@${{ secrets.CLOUDSMITH_DEPS_DOWNLOAD_DOMAIN }}/basic/${{ secrets.CLOUDSMITH_DEPS_ORG }}/${{ secrets.CLOUDSMITH_DEPS_REPO }}/python/simple/
+          PIP_KEYRING_PROVIDER: subprocess
         run: |
           python -m build
           ls -1 dist
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          file: ./coverage.xml
+          files: ./coverage.xml
           flags: unittests
           name: codecov-umbrella

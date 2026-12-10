@@ -9,7 +9,7 @@ description = "MLflow plugin for storing artifacts in Cloudsmith repositories"
 readme = "README.md"
 license = { file = "LICENSE" }
 authors = [{ name = "Cloudsmith Customer Engineering", email = "support@cloudsmith.com" }]
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 dependencies = [
     "requests>=2.25.0",
     "mlflow>=2.12.0",
@@ -56,14 +56,14 @@ filterwarnings = [
 
 [tool.black]
 line-length = 100
-target-version = ["py38"]
+target-version = ["py311"]
 
 [tool.flake8]
 max-line-length = 100
 extend-ignore = ["E203"]
 
 [tool.mypy]
-python_version = "3.8"
+python_version = "3.11"
 warn_unused_ignores = true
 warn_return_any = true
 warn_redundant_casts = true
